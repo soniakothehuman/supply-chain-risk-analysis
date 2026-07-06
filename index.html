@@ -1,0 +1,2637 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>공급망 병목 원재료 그래프 분석</title>
+  <style>
+    :root {
+      --ink: #1f2933;
+      --muted: #687586;
+      --line: #d8dee8;
+      --bg: #f6f8fb;
+      --panel: #ffffff;
+      --accent: #1f7a8c;
+      --accent-soft: #e7f4f6;
+      --risk: #c2410c;
+      --risk-soft: #fff1e8;
+      --warn: #946200;
+      --ok: #2f7d32;
+    }
+
+    * { box-sizing: border-box; }
+
+    body {
+      margin: 0;
+      font-family: "Pretendard", "Noto Sans KR", "Segoe UI", Arial, sans-serif;
+      color: var(--ink);
+      background: var(--bg);
+      line-height: 1.62;
+    }
+
+    header {
+      background: #102a43;
+      color: #fff;
+      padding: 42px 0 34px;
+    }
+
+    .wrap {
+      width: min(1160px, calc(100% - 36px));
+      margin: 0 auto;
+    }
+
+    .eyebrow {
+      margin: 0 0 10px;
+      color: #b8dce3;
+      font-size: 14px;
+      font-weight: 800;
+    }
+
+    h1 {
+      margin: 0;
+      font-size: clamp(30px, 4vw, 50px);
+      line-height: 1.16;
+      letter-spacing: 0;
+    }
+
+    .lead {
+      max-width: 900px;
+      margin: 16px 0 0;
+      color: #d9e6ec;
+      font-size: 18px;
+    }
+
+    main { padding: 28px 0 56px; }
+
+    section {
+      background: var(--panel);
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 24px;
+      margin: 18px 0;
+    }
+
+    h2 {
+      margin: 0 0 14px;
+      font-size: 24px;
+      line-height: 1.25;
+      letter-spacing: 0;
+    }
+
+    h3 {
+      margin: 18px 0 8px;
+      font-size: 18px;
+      letter-spacing: 0;
+    }
+
+    p { margin: 8px 0; }
+    ol { padding-left: 22px; }
+    li { margin: 6px 0; }
+
+    .note {
+      border-left: 4px solid var(--accent);
+      background: var(--accent-soft);
+      padding: 12px 14px;
+      border-radius: 0 8px 8px 0;
+    }
+
+    .kpi-grid {
+      display: grid;
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+      gap: 14px;
+      margin-top: 14px;
+    }
+
+    .kpi {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 16px;
+      background: #fbfcfe;
+    }
+
+    .kpi strong {
+      display: block;
+      font-size: 28px;
+      line-height: 1.2;
+      color: var(--accent);
+    }
+
+    .kpi span {
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    .tag {
+      display: inline-block;
+      margin: 2px 4px 2px 0;
+      padding: 3px 8px;
+      border-radius: 999px;
+      background: var(--accent-soft);
+      color: #155e75;
+      font-size: 12px;
+      font-weight: 800;
+      white-space: nowrap;
+    }
+
+    .danger { background: var(--risk-soft); color: var(--risk); }
+    .ok { background: #eaf7ed; color: var(--ok); }
+
+    table {
+      width: 100%;
+      border-collapse: collapse;
+      margin-top: 14px;
+    }
+
+    th, td {
+      border-bottom: 1px solid var(--line);
+      padding: 11px 10px;
+      text-align: left;
+      vertical-align: top;
+      font-size: 14px;
+    }
+
+    th {
+      background: #edf2f7;
+      color: #243b53;
+      font-weight: 800;
+    }
+
+    .rank {
+      display: inline-flex;
+      align-items: center;
+      justify-content: center;
+      width: 28px;
+      height: 28px;
+      border-radius: 50%;
+      background: var(--risk-soft);
+      color: var(--risk);
+      font-weight: 900;
+    }
+
+    .flow-layout {
+      display: grid;
+      grid-template-columns: 260px minmax(0, 1fr);
+      gap: 16px;
+      align-items: stretch;
+      margin-top: 14px;
+    }
+
+    .flow-side {
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      padding: 14px;
+      background: #fbfcfe;
+    }
+
+    .flow-toolbar {
+      display: grid;
+      gap: 8px;
+      max-height: 310px;
+      overflow: auto;
+      margin-bottom: 12px;
+      padding-right: 4px;
+    }
+
+    .flow-toolbar button {
+      width: 100%;
+      border: 1px solid var(--line);
+      background: #fff;
+      color: var(--ink);
+      border-radius: 8px;
+      padding: 10px 12px;
+      font: inherit;
+      font-weight: 900;
+      text-align: left;
+      cursor: pointer;
+    }
+
+    .flow-toolbar button span {
+      float: right;
+      color: var(--muted);
+      font-size: 12px;
+      font-weight: 900;
+    }
+
+    .flow-toolbar button.active {
+      border-color: var(--risk);
+      background: var(--risk-soft);
+      color: var(--risk);
+    }
+
+    .flow-toolbar button.active span {
+      color: var(--risk);
+    }
+
+    .raw-card {
+      border-top: 1px solid var(--line);
+      padding-top: 12px;
+    }
+
+    .raw-card h3 { margin-top: 0; }
+
+    .raw-stat {
+      display: grid;
+      grid-template-columns: 1fr auto;
+      gap: 8px;
+      border-bottom: 1px solid #e8edf4;
+      padding: 7px 0;
+      font-size: 14px;
+    }
+
+    .raw-stat b { color: var(--ink); }
+    .raw-stat span:first-child { color: var(--muted); }
+
+    .flow-board {
+      position: relative;
+      width: 100%;
+      min-height: 680px;
+      border: 1px solid var(--line);
+      border-radius: 8px;
+      overflow: hidden;
+      background: linear-gradient(180deg, #fbfcfe 0%, #f4f8fb 100%);
+    }
+
+    .flow-board svg {
+      display: block;
+      width: 100%;
+      height: 680px;
+    }
+
+    .flow-label {
+      font-size: 12px;
+      font-weight: 900;
+      fill: #31465f;
+    }
+
+    .node-dot {
+      stroke: #fff;
+      stroke-width: 2;
+    }
+
+    .node-text {
+      font-size: 10px;
+      fill: #243b53;
+      pointer-events: none;
+    }
+
+    .edge-line {
+      fill: none;
+      stroke: #b8c4d4;
+      stroke-width: 1.2;
+      opacity: .24;
+    }
+
+    .edge-line.active {
+      stroke: var(--risk);
+      opacity: .94;
+    }
+
+    .pulse {
+      fill: var(--risk);
+      opacity: 0;
+    }
+
+    .legend {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 10px;
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 13px;
+    }
+
+    .legend-line {
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+
+    .sample-line {
+      display: inline-block;
+      width: 42px;
+      height: 0;
+      border-top: 6px solid var(--risk);
+      border-radius: 999px;
+    }
+
+    .sample-line.thin { border-top-width: 2px; }
+
+    .flow-status {
+      margin-top: 10px;
+      color: var(--muted);
+      font-size: 14px;
+    }
+
+    pre {
+      margin: 14px 0 0;
+      padding: 16px;
+      background: #111827;
+      color: #e5e7eb;
+      border-radius: 8px;
+      overflow: auto;
+      font-size: 13px;
+      line-height: 1.55;
+    }
+
+    code {
+      font-family: "Cascadia Code", "Consolas", monospace;
+    }
+
+    @media (max-width: 860px) {
+      .kpi-grid, .flow-layout { grid-template-columns: 1fr; }
+      section { padding: 18px; }
+      th, td { font-size: 13px; padding: 9px 7px; }
+    }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="wrap">
+      <p class="eyebrow">NetworkX DiGraph 기반 공급망 리스크 분석</p>
+      <h1>가장 먼저 관리해야 할 병목 원재료 찾기</h1>
+      <p class="lead">
+        이 페이지의 목적은 예쁜 네트워크 그림이 아니라 의사결정입니다. 원재료 하나가 끊겼을 때
+        어떤 제품과 매출이 멈추는지 추적해서, 구매/재고/대체처 확보의 우선순위를 정합니다.
+      </p>
+    </div>
+  </header>
+
+  <main class="wrap">
+    <section>
+      <h2>분석 질문</h2>
+      <p class="note">
+        "연결이 많은 노드"가 아니라 "끊기면 매출과 생산을 크게 멈추는 노드"를 찾습니다.
+        그래서 원산지, 공급처 수, 리드타임, 대체 불가 경로, 영향 제품 수, 영향 매출 비중을 함께 봅니다.
+      </p>
+      <div class="kpi-grid">
+        <div class="kpi"><strong>78</strong><span>전체 노드</span></div>
+        <div class="kpi"><strong>178</strong><span>방향 엣지</span></div>
+        <div class="kpi"><strong>3개</strong><span>최우선 관리 원재료</span></div>
+      </div>
+    </section>
+
+    <section>
+      <h2>결론 요약</h2>
+      <table>
+        <thead>
+          <tr>
+            <th>순위</th>
+            <th>원재료</th>
+            <th>조달 조건</th>
+            <th>중단 영향</th>
+            <th>왜 중요한가</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr>
+            <td><span class="rank">1</span></td>
+            <td><b>팜유</b><br><span class="tag danger">단일소싱</span><span class="tag">리스크 88.62</span></td>
+            <td>말레이시아<br>공급처 1개<br>리드타임 34일</td>
+            <td>제품 17개<br>매출 91.59%</td>
+            <td>유탕면, 조미유, 유탕스낵으로 동시에 전파됩니다. 영향 매출이 매우 크고 단일소싱이라 복구 선택지가 좁습니다.</td>
+          </tr>
+          <tr>
+            <td><span class="rank">2</span></td>
+            <td><b>소맥분(밀가루)</b><br><span class="tag">리스크 78.97</span></td>
+            <td>USA<br>공급처 2개<br>리드타임 38일</td>
+            <td>제품 22개<br>매출 99.99%</td>
+            <td>거의 모든 제품으로 퍼지지만 단일소싱은 아닙니다. 그래서 팜유보다 영향 범위는 넓어도 종합 위험도는 낮게 봅니다.</td>
+          </tr>
+          <tr>
+            <td><span class="rank">3</span></td>
+            <td><b>포장필름</b><br><span class="tag danger">단일소싱</span><span class="tag">리스크 71.50</span></td>
+            <td>국내<br>공급처 1개<br>리드타임 6일</td>
+            <td>제품 15개<br>매출 78.70%</td>
+            <td>원재료 자체보다 출하/포장 병목입니다. 리드타임은 짧지만 단일소싱이라 즉시 운영 병목이 됩니다.</td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <section>
+      <h2>노드-엣지 흐름 시각화</h2>
+      <p>
+        전체 78개 노드와 178개 엣지를 모두 배치했습니다. 왼쪽에서 원재료를 선택하면 해당 원재료에서
+        하류로 전파되는 경로만 굵고 진하게 표시됩니다. 선 굵기는 선택 원재료의 리스크 점수를 반영합니다.
+      </p>
+      <div class="flow-layout">
+        <aside class="flow-side">
+          <div class="flow-toolbar" aria-label="원재료 선택">
+          </div>
+          <div id="rawCard" class="raw-card"></div>
+        </aside>
+        <div>
+          <div class="flow-board">
+            <svg id="supplyFlowSvg" role="img" aria-label="공급망 방향 그래프"></svg>
+          </div>
+          <div class="legend">
+            <span class="legend-line"><i class="sample-line"></i>굵은 선: 영향 매출/위험이 큰 흐름</span>
+            <span class="legend-line"><i class="sample-line thin"></i>얇은 선: 상대적으로 낮은 영향 흐름</span>
+          </div>
+          <p id="flowStatus" class="flow-status"></p>
+        </div>
+      </div>
+    </section>
+
+    <section>
+      <h2>분석 계획</h2>
+      <ol>
+        <li><b>그래프 구축</b>: CSV를 읽어 <code>raw_material -> intermediate -> product -> plant -> dc -> channel</code> 방향의 <code>nx.DiGraph</code>를 만듭니다.</li>
+        <li><b>중단 시뮬레이션</b>: 각 원재료에서 도달 가능한 중간재와 제품을 찾습니다.</li>
+        <li><b>대체 경로 반영</b>: <code>COMPOSES.substitutable = 1</code>은 즉시 중단 영향에서 제외하고 잠재 영향으로 분리합니다.</li>
+        <li><b>영향 계산</b>: 대체 불가 제품 수와 해당 제품의 매출 비중 합계를 계산합니다.</li>
+        <li><b>종합 점수화</b>: 영향 매출, 영향 제품 수, 단일소싱, 리드타임, 평균 중요도, 대체 불가 비중을 합성합니다.</li>
+      </ol>
+      <pre><code>risk_score =
+  0.35 * normalized(대체불가 영향 매출)
++ 0.20 * normalized(대체불가 영향 제품 수)
++ 0.15 * 단일소싱 여부
++ 0.10 * normalized(리드타임)
++ 0.10 * normalized(SUPPLIES 평균 criticality)
++ 0.10 * 대체불가 COMPOSES 경로 비중</code></pre>
+    </section>
+  </main>
+
+  <script>
+    const layerOrder = ["raw_material", "intermediate", "product", "plant", "dc", "channel"];
+    const layerLabels = {
+      raw_material: "원재료",
+      intermediate: "중간재",
+      product: "제품",
+      plant: "공장",
+      dc: "물류센터",
+      channel: "채널"
+    };
+    const layerColors = {
+      raw_material: "#c2410c",
+      intermediate: "#1f7a8c",
+      product: "#6d5bd0",
+      plant: "#2f7d32",
+      dc: "#946200",
+      channel: "#415a77"
+    };
+    const rawMeta = {
+      "rm_palm_oil": {
+            "name": "팜유",
+            "country": "말레이시아",
+            "supplier": "1개",
+            "leadTime": "34일",
+            "single": "예",
+            "products": 17,
+            "revenue": 91.59,
+            "score": 88.62,
+            "reason": "단일소싱이고 유탕면/조미유/유탕스낵으로 동시에 전파됩니다."
+      },
+      "rm_wheat": {
+            "name": "소맥분(밀가루)",
+            "country": "USA",
+            "supplier": "2개",
+            "leadTime": "38일",
+            "single": "아니오",
+            "products": 22,
+            "revenue": 99.99,
+            "score": 78.97,
+            "reason": "영향 범위는 최대지만 공급처가 2개라 팜유보다 단일장애점 성격은 약합니다."
+      },
+      "rm_pack_film": {
+            "name": "포장필름",
+            "country": "국내",
+            "supplier": "1개",
+            "leadTime": "6일",
+            "single": "예",
+            "products": 15,
+            "revenue": 78.7,
+            "score": 71.5,
+            "reason": "제품 원재료는 아니지만 포장/출하를 막는 운영 병목입니다."
+      },
+      "rm_salt": {
+            "name": "정제염",
+            "country": "국내",
+            "supplier": "4개",
+            "leadTime": "3일",
+            "single": "아니오",
+            "products": 22,
+            "revenue": 99.99,
+            "score": 70.39,
+            "reason": "대체 불가 기준 제품 22개, 매출 99.99%에 연결됩니다."
+      },
+      "rm_glucose": {
+            "name": "포도당",
+            "country": "국내",
+            "supplier": "4개",
+            "leadTime": "6일",
+            "single": "아니오",
+            "products": 17,
+            "revenue": 91.59,
+            "score": 62.17,
+            "reason": "대체 불가 기준 제품 17개, 매출 91.59%에 연결됩니다."
+      },
+      "rm_msg2": {
+            "name": "핵산조미료",
+            "country": "중국",
+            "supplier": "1개",
+            "leadTime": "31일",
+            "single": "예",
+            "products": 5,
+            "revenue": 44.85,
+            "score": 57.78,
+            "reason": "대체 불가 기준 제품 5개, 매출 44.85%에 연결됩니다."
+      },
+      "rm_shrimp": {
+            "name": "새우분말",
+            "country": "베트남",
+            "supplier": "1개",
+            "leadTime": "39일",
+            "single": "예",
+            "products": 7,
+            "revenue": 21.29,
+            "score": 52.34,
+            "reason": "대체 불가 기준 제품 7개, 매출 21.29%에 연결됩니다."
+      },
+      "rm_sugar": {
+            "name": "정백당",
+            "country": "태국",
+            "supplier": "4개",
+            "leadTime": "31일",
+            "single": "아니오",
+            "products": 11,
+            "revenue": 61.89,
+            "score": 51.32,
+            "reason": "대체 불가 기준 제품 11개, 매출 61.89%에 연결됩니다."
+      },
+      "rm_beef_ext": {
+            "name": "쇠고기추출물",
+            "country": "호주",
+            "supplier": "4개",
+            "leadTime": "39일",
+            "single": "아니오",
+            "products": 8,
+            "revenue": 59.98,
+            "score": 48.38,
+            "reason": "대체 불가 기준 제품 8개, 매출 59.98%에 연결됩니다."
+      },
+      "rm_carton": {
+            "name": "종이박스",
+            "country": "국내",
+            "supplier": "4개",
+            "leadTime": "3일",
+            "single": "아니오",
+            "products": 10,
+            "revenue": 70.3,
+            "score": 48.33,
+            "reason": "대체 불가 기준 제품 10개, 매출 70.30%에 연결됩니다."
+      },
+      "rm_pepper_black": {
+            "name": "후추분말",
+            "country": "베트남",
+            "supplier": "4개",
+            "leadTime": "35일",
+            "single": "아니오",
+            "products": 5,
+            "revenue": 44.85,
+            "score": 44.49,
+            "reason": "대체 불가 기준 제품 5개, 매출 44.85%에 연결됩니다."
+      },
+      "rm_onion": {
+            "name": "양파분말",
+            "country": "중국",
+            "supplier": "3개",
+            "leadTime": "25일",
+            "single": "아니오",
+            "products": 8,
+            "revenue": 58.53,
+            "score": 43.39,
+            "reason": "대체 불가 기준 제품 8개, 매출 58.53%에 연결됩니다."
+      },
+      "rm_black_bean": {
+            "name": "춘장(흑대두)",
+            "country": "중국",
+            "supplier": "1개",
+            "leadTime": "28일",
+            "single": "예",
+            "products": 2,
+            "revenue": 12.33,
+            "score": 41.5,
+            "reason": "대체 불가 기준 제품 2개, 매출 12.33%에 연결됩니다."
+      },
+      "rm_seasoning": {
+            "name": "조미분말(MSG)",
+            "country": "중국",
+            "supplier": "4개",
+            "leadTime": "20일",
+            "single": "아니오",
+            "products": 7,
+            "revenue": 47.88,
+            "score": 39.84,
+            "reason": "대체 불가 기준 제품 7개, 매출 47.88%에 연결됩니다."
+      },
+      "rm_red_pepper": {
+            "name": "고춧가루",
+            "country": "국내/중국",
+            "supplier": "2개",
+            "leadTime": "30일",
+            "single": "아니오",
+            "products": 5,
+            "revenue": 44.85,
+            "score": 39.19,
+            "reason": "대체 불가 기준 제품 5개, 매출 44.85%에 연결됩니다."
+      },
+      "rm_corn": {
+            "name": "옥수수전분",
+            "country": "미국",
+            "supplier": "3개",
+            "leadTime": "26일",
+            "single": "아니오",
+            "products": 10,
+            "revenue": 24.65,
+            "score": 37.05,
+            "reason": "대체 불가 기준 제품 10개, 매출 24.65%에 연결됩니다."
+      },
+      "rm_garlic": {
+            "name": "마늘분말",
+            "country": "중국",
+            "supplier": "4개",
+            "leadTime": "28일",
+            "single": "아니오",
+            "products": 5,
+            "revenue": 44.85,
+            "score": 35.73,
+            "reason": "대체 불가 기준 제품 5개, 매출 44.85%에 연결됩니다."
+      },
+      "rm_cheese_pdr": {
+            "name": "치즈분말",
+            "country": "미국",
+            "supplier": "2개",
+            "leadTime": "38일",
+            "single": "아니오",
+            "products": 1,
+            "revenue": 1.68,
+            "score": 27.48,
+            "reason": "대체 불가 기준 제품 1개, 매출 1.68%에 연결됩니다."
+      },
+      "rm_soybean_oil": {
+            "name": "대두유",
+            "country": "아르헨티나",
+            "supplier": "4개",
+            "leadTime": "40일",
+            "single": "아니오",
+            "products": 2,
+            "revenue": 12.33,
+            "score": 26.69,
+            "reason": "대체 불가 기준 제품 2개, 매출 12.33%에 연결됩니다."
+      },
+      "rm_chili_oil": {
+            "name": "고추기름베이스",
+            "country": "중국",
+            "supplier": "2개",
+            "leadTime": "16일",
+            "single": "아니오",
+            "products": 3,
+            "revenue": 15.13,
+            "score": 26.19,
+            "reason": "대체 불가 기준 제품 3개, 매출 15.13%에 연결됩니다."
+      },
+      "rm_curry": {
+            "name": "카레분말",
+            "country": "인도",
+            "supplier": "2개",
+            "leadTime": "34일",
+            "single": "아니오",
+            "products": 1,
+            "revenue": 1.35,
+            "score": 25.97,
+            "reason": "대체 불가 기준 제품 1개, 매출 1.35%에 연결됩니다."
+      },
+      "rm_kelp": {
+            "name": "다시마추출물",
+            "country": "국내",
+            "supplier": "2개",
+            "leadTime": "7일",
+            "single": "아니오",
+            "products": 3,
+            "revenue": 15.13,
+            "score": 22.29,
+            "reason": "대체 불가 기준 제품 3개, 매출 15.13%에 연결됩니다."
+      },
+      "rm_soy_sauce": {
+            "name": "간장분말",
+            "country": "국내",
+            "supplier": "3개",
+            "leadTime": "3일",
+            "single": "아니오",
+            "products": 3,
+            "revenue": 15.13,
+            "score": 19.31,
+            "reason": "대체 불가 기준 제품 3개, 매출 15.13%에 연결됩니다."
+      },
+      "rm_yeast": {
+            "name": "효모추출물",
+            "country": "국내",
+            "supplier": "3개",
+            "leadTime": "5일",
+            "single": "아니오",
+            "products": 3,
+            "revenue": 15.13,
+            "score": 18.68,
+            "reason": "대체 불가 기준 제품 3개, 매출 15.13%에 연결됩니다."
+      },
+      "rm_egg_pdr": {
+            "name": "난각분말",
+            "country": "국내",
+            "supplier": "4개",
+            "leadTime": "4일",
+            "single": "아니오",
+            "products": 3,
+            "revenue": 3.36,
+            "score": 16.23,
+            "reason": "대체 불가 기준 제품 3개, 매출 3.36%에 연결됩니다."
+      },
+      "rm_seaweed": {
+            "name": "김분말",
+            "country": "국내",
+            "supplier": "2개",
+            "leadTime": "7일",
+            "single": "아니오",
+            "products": 3,
+            "revenue": 3.36,
+            "score": 15.67,
+            "reason": "대체 불가 기준 제품 3개, 매출 3.36%에 연결됩니다."
+      },
+      "rm_dried_veg": {
+            "name": "건조야채",
+            "country": "중국",
+            "supplier": "4개",
+            "leadTime": "37일",
+            "single": "아니오",
+            "products": 0,
+            "revenue": 0.0,
+            "score": 14.66,
+            "reason": "대체 불가 기준 제품 0개, 매출 0.00%에 연결됩니다."
+      },
+      "rm_potato_starch": {
+            "name": "감자전분",
+            "country": "독일",
+            "supplier": "3개",
+            "leadTime": "27일",
+            "single": "아니오",
+            "products": 0,
+            "revenue": 0.0,
+            "score": 6.49,
+            "reason": "대체 불가 기준 제품 0개, 매출 0.00%에 연결됩니다."
+      }
+};
+    const embeddedFlow = {
+      "nodes": [
+            {
+                  "node_id": "rm_beef_ext",
+                  "layer": "raw_material",
+                  "name": "쇠고기추출물"
+            },
+            {
+                  "node_id": "rm_black_bean",
+                  "layer": "raw_material",
+                  "name": "춘장(흑대두)"
+            },
+            {
+                  "node_id": "rm_carton",
+                  "layer": "raw_material",
+                  "name": "종이박스"
+            },
+            {
+                  "node_id": "rm_cheese_pdr",
+                  "layer": "raw_material",
+                  "name": "치즈분말"
+            },
+            {
+                  "node_id": "rm_chili_oil",
+                  "layer": "raw_material",
+                  "name": "고추기름베이스"
+            },
+            {
+                  "node_id": "rm_corn",
+                  "layer": "raw_material",
+                  "name": "옥수수전분"
+            },
+            {
+                  "node_id": "rm_curry",
+                  "layer": "raw_material",
+                  "name": "카레분말"
+            },
+            {
+                  "node_id": "rm_dried_veg",
+                  "layer": "raw_material",
+                  "name": "건조야채"
+            },
+            {
+                  "node_id": "rm_egg_pdr",
+                  "layer": "raw_material",
+                  "name": "난각분말"
+            },
+            {
+                  "node_id": "rm_garlic",
+                  "layer": "raw_material",
+                  "name": "마늘분말"
+            },
+            {
+                  "node_id": "rm_glucose",
+                  "layer": "raw_material",
+                  "name": "포도당"
+            },
+            {
+                  "node_id": "rm_kelp",
+                  "layer": "raw_material",
+                  "name": "다시마추출물"
+            },
+            {
+                  "node_id": "rm_msg2",
+                  "layer": "raw_material",
+                  "name": "핵산조미료"
+            },
+            {
+                  "node_id": "rm_onion",
+                  "layer": "raw_material",
+                  "name": "양파분말"
+            },
+            {
+                  "node_id": "rm_pack_film",
+                  "layer": "raw_material",
+                  "name": "포장필름"
+            },
+            {
+                  "node_id": "rm_palm_oil",
+                  "layer": "raw_material",
+                  "name": "팜유"
+            },
+            {
+                  "node_id": "rm_pepper_black",
+                  "layer": "raw_material",
+                  "name": "후추분말"
+            },
+            {
+                  "node_id": "rm_potato_starch",
+                  "layer": "raw_material",
+                  "name": "감자전분"
+            },
+            {
+                  "node_id": "rm_red_pepper",
+                  "layer": "raw_material",
+                  "name": "고춧가루"
+            },
+            {
+                  "node_id": "rm_salt",
+                  "layer": "raw_material",
+                  "name": "정제염"
+            },
+            {
+                  "node_id": "rm_seasoning",
+                  "layer": "raw_material",
+                  "name": "조미분말(MSG)"
+            },
+            {
+                  "node_id": "rm_seaweed",
+                  "layer": "raw_material",
+                  "name": "김분말"
+            },
+            {
+                  "node_id": "rm_shrimp",
+                  "layer": "raw_material",
+                  "name": "새우분말"
+            },
+            {
+                  "node_id": "rm_soy_sauce",
+                  "layer": "raw_material",
+                  "name": "간장분말"
+            },
+            {
+                  "node_id": "rm_soybean_oil",
+                  "layer": "raw_material",
+                  "name": "대두유"
+            },
+            {
+                  "node_id": "rm_sugar",
+                  "layer": "raw_material",
+                  "name": "정백당"
+            },
+            {
+                  "node_id": "rm_wheat",
+                  "layer": "raw_material",
+                  "name": "소맥분(밀가루)"
+            },
+            {
+                  "node_id": "rm_yeast",
+                  "layer": "raw_material",
+                  "name": "효모추출물"
+            },
+            {
+                  "node_id": "im_chajang_paste",
+                  "layer": "intermediate",
+                  "name": "춘장스프"
+            },
+            {
+                  "node_id": "im_cheese_soup",
+                  "layer": "intermediate",
+                  "name": "치즈스프"
+            },
+            {
+                  "node_id": "im_curry_soup",
+                  "layer": "intermediate",
+                  "name": "카레스프"
+            },
+            {
+                  "node_id": "im_flake_meat",
+                  "layer": "intermediate",
+                  "name": "고기후레이크"
+            },
+            {
+                  "node_id": "im_flake_veg",
+                  "layer": "intermediate",
+                  "name": "건더기후레이크"
+            },
+            {
+                  "node_id": "im_noodle_dried",
+                  "layer": "intermediate",
+                  "name": "건면블록"
+            },
+            {
+                  "node_id": "im_noodle_fried",
+                  "layer": "intermediate",
+                  "name": "유탕면블록"
+            },
+            {
+                  "node_id": "im_seasoning_oil",
+                  "layer": "intermediate",
+                  "name": "조미유(향미유)"
+            },
+            {
+                  "node_id": "im_snack_dough",
+                  "layer": "intermediate",
+                  "name": "스낵반죽"
+            },
+            {
+                  "node_id": "im_snack_fried",
+                  "layer": "intermediate",
+                  "name": "유탕스낵베이스"
+            },
+            {
+                  "node_id": "im_soup_paste",
+                  "layer": "intermediate",
+                  "name": "액상스프"
+            },
+            {
+                  "node_id": "im_soup_powder",
+                  "layer": "intermediate",
+                  "name": "분말스프"
+            },
+            {
+                  "node_id": "pd_ansung",
+                  "layer": "product",
+                  "name": "안성탕면"
+            },
+            {
+                  "node_id": "pd_banana",
+                  "layer": "product",
+                  "name": "바나나킥"
+            },
+            {
+                  "node_id": "pd_chapagetti",
+                  "layer": "product",
+                  "name": "짜파게티"
+            },
+            {
+                  "node_id": "pd_cheese",
+                  "layer": "product",
+                  "name": "치즈볼"
+            },
+            {
+                  "node_id": "pd_choco",
+                  "layer": "product",
+                  "name": "초코스낵"
+            },
+            {
+                  "node_id": "pd_curry",
+                  "layer": "product",
+                  "name": "카레라면"
+            },
+            {
+                  "node_id": "pd_ecrunch",
+                  "layer": "product",
+                  "name": "꿀꽈배기"
+            },
+            {
+                  "node_id": "pd_gomtang_cup",
+                  "layer": "product",
+                  "name": "곰탕큰사발"
+            },
+            {
+                  "node_id": "pd_gostreet",
+                  "layer": "product",
+                  "name": "고구마스낵"
+            },
+            {
+                  "node_id": "pd_jjawang",
+                  "layer": "product",
+                  "name": "짜왕"
+            },
+            {
+                  "node_id": "pd_kimchi",
+                  "layer": "product",
+                  "name": "김치라면"
+            },
+            {
+                  "node_id": "pd_neoguri",
+                  "layer": "product",
+                  "name": "너구리"
+            },
+            {
+                  "node_id": "pd_onion",
+                  "layer": "product",
+                  "name": "양파링"
+            },
+            {
+                  "node_id": "pd_potato",
+                  "layer": "product",
+                  "name": "포테토칩"
+            },
+            {
+                  "node_id": "pd_ricecake",
+                  "layer": "product",
+                  "name": "쌀떡뻥"
+            },
+            {
+                  "node_id": "pd_sarigomtang",
+                  "layer": "product",
+                  "name": "사리곰탕면"
+            },
+            {
+                  "node_id": "pd_seaweed",
+                  "layer": "product",
+                  "name": "김스낵"
+            },
+            {
+                  "node_id": "pd_sesame",
+                  "layer": "product",
+                  "name": "짜파구리(팩)"
+            },
+            {
+                  "node_id": "pd_shin",
+                  "layer": "product",
+                  "name": "신라면"
+            },
+            {
+                  "node_id": "pd_shin_black",
+                  "layer": "product",
+                  "name": "신라면블랙"
+            },
+            {
+                  "node_id": "pd_shrimp",
+                  "layer": "product",
+                  "name": "새우깡"
+            },
+            {
+                  "node_id": "pd_yukgaejang",
+                  "layer": "product",
+                  "name": "육개장사발면"
+            },
+            {
+                  "node_id": "pl_anyang",
+                  "layer": "plant",
+                  "name": "안양공장"
+            },
+            {
+                  "node_id": "pl_asan",
+                  "layer": "plant",
+                  "name": "아산공장"
+            },
+            {
+                  "node_id": "pl_busan",
+                  "layer": "plant",
+                  "name": "부산공장"
+            },
+            {
+                  "node_id": "pl_gumi",
+                  "layer": "plant",
+                  "name": "구미공장"
+            },
+            {
+                  "node_id": "pl_nokyang",
+                  "layer": "plant",
+                  "name": "녹산공장"
+            },
+            {
+                  "node_id": "dc_central",
+                  "layer": "dc",
+                  "name": "중부물류센터"
+            },
+            {
+                  "node_id": "dc_export",
+                  "layer": "dc",
+                  "name": "수출물류센터"
+            },
+            {
+                  "node_id": "dc_honam",
+                  "layer": "dc",
+                  "name": "호남물류센터"
+            },
+            {
+                  "node_id": "dc_seoul",
+                  "layer": "dc",
+                  "name": "수도권물류센터"
+            },
+            {
+                  "node_id": "dc_yeongnam",
+                  "layer": "dc",
+                  "name": "영남물류센터"
+            },
+            {
+                  "node_id": "ch_convenience",
+                  "layer": "channel",
+                  "name": "편의점"
+            },
+            {
+                  "node_id": "ch_export",
+                  "layer": "channel",
+                  "name": "수출"
+            },
+            {
+                  "node_id": "ch_foodservice",
+                  "layer": "channel",
+                  "name": "외식/급식"
+            },
+            {
+                  "node_id": "ch_hypermarket",
+                  "layer": "channel",
+                  "name": "대형마트"
+            },
+            {
+                  "node_id": "ch_online",
+                  "layer": "channel",
+                  "name": "온라인/이커머스"
+            },
+            {
+                  "node_id": "ch_supermarket",
+                  "layer": "channel",
+                  "name": "슈퍼/개인점"
+            }
+      ],
+      "edges": [
+            {
+                  "source": "rm_beef_ext",
+                  "target": "im_flake_meat",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.44,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_beef_ext",
+                  "target": "im_soup_paste",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.45,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_beef_ext",
+                  "target": "im_soup_powder",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.44,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_black_bean",
+                  "target": "im_chajang_paste",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.66,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_carton",
+                  "target": "im_noodle_fried",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.44,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_cheese_pdr",
+                  "target": "im_cheese_soup",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.62,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_chili_oil",
+                  "target": "im_soup_paste",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.68,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_corn",
+                  "target": "im_snack_dough",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.38,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_corn",
+                  "target": "im_snack_fried",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.65,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_curry",
+                  "target": "im_curry_soup",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.59,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_dried_veg",
+                  "target": "im_flake_veg",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.52,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_egg_pdr",
+                  "target": "im_snack_dough",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.67,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_garlic",
+                  "target": "im_flake_veg",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.5,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_garlic",
+                  "target": "im_seasoning_oil",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.78,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_garlic",
+                  "target": "im_soup_powder",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.37,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_glucose",
+                  "target": "im_noodle_fried",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.39,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_glucose",
+                  "target": "im_snack_fried",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.34,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_kelp",
+                  "target": "im_soup_paste",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.54,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_msg2",
+                  "target": "im_soup_powder",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.63,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_onion",
+                  "target": "im_chajang_paste",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.4,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_onion",
+                  "target": "im_curry_soup",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.66,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_onion",
+                  "target": "im_flake_veg",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.42,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_onion",
+                  "target": "im_soup_powder",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.3,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_pack_film",
+                  "target": "im_noodle_dried",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.72,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_pack_film",
+                  "target": "im_noodle_fried",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.49,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_pack_film",
+                  "target": "im_snack_dough",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.55,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_palm_oil",
+                  "target": "im_noodle_fried",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.95,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_palm_oil",
+                  "target": "im_seasoning_oil",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.95,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_palm_oil",
+                  "target": "im_snack_fried",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.95,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_pepper_black",
+                  "target": "im_soup_powder",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.69,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_red_pepper",
+                  "target": "im_seasoning_oil",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.65,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_red_pepper",
+                  "target": "im_soup_powder",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.7,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_salt",
+                  "target": "im_cheese_soup",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.55,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_salt",
+                  "target": "im_noodle_dried",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.63,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_salt",
+                  "target": "im_noodle_fried",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.78,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_salt",
+                  "target": "im_snack_dough",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.53,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_salt",
+                  "target": "im_snack_fried",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.62,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_seasoning",
+                  "target": "im_cheese_soup",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.51,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_seasoning",
+                  "target": "im_curry_soup",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.73,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_seasoning",
+                  "target": "im_flake_meat",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.69,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_seasoning",
+                  "target": "im_soup_powder",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.46,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_seaweed",
+                  "target": "im_snack_dough",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.54,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_shrimp",
+                  "target": "im_snack_fried",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.36,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_soy_sauce",
+                  "target": "im_soup_paste",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.36,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_soybean_oil",
+                  "target": "im_chajang_paste",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.75,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_soybean_oil",
+                  "target": "im_seasoning_oil",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.78,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_sugar",
+                  "target": "im_chajang_paste",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.44,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_sugar",
+                  "target": "im_curry_soup",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.61,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_sugar",
+                  "target": "im_snack_dough",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.35,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_sugar",
+                  "target": "im_soup_powder",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.58,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_wheat",
+                  "target": "im_noodle_dried",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.54,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_wheat",
+                  "target": "im_noodle_fried",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.64,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_wheat",
+                  "target": "im_snack_dough",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.5,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_wheat",
+                  "target": "im_snack_fried",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.49,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_yeast",
+                  "target": "im_flake_meat",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.63,
+                  "substitutable": ""
+            },
+            {
+                  "source": "rm_yeast",
+                  "target": "im_soup_paste",
+                  "rel": "SUPPLIES",
+                  "criticality": 0.58,
+                  "substitutable": ""
+            },
+            {
+                  "source": "im_chajang_paste",
+                  "target": "pd_chapagetti",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_chajang_paste",
+                  "target": "pd_jjawang",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_chajang_paste",
+                  "target": "pd_sesame",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_cheese_soup",
+                  "target": "pd_cheese",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_curry_soup",
+                  "target": "pd_curry",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_flake_meat",
+                  "target": "pd_jjawang",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_flake_meat",
+                  "target": "pd_sarigomtang",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_flake_meat",
+                  "target": "pd_shin_black",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_flake_meat",
+                  "target": "pd_yukgaejang",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_flake_veg",
+                  "target": "pd_ansung",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_flake_veg",
+                  "target": "pd_chapagetti",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_flake_veg",
+                  "target": "pd_curry",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_flake_veg",
+                  "target": "pd_kimchi",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_flake_veg",
+                  "target": "pd_neoguri",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_flake_veg",
+                  "target": "pd_shin",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_noodle_dried",
+                  "target": "pd_gomtang_cup",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_noodle_dried",
+                  "target": "pd_sarigomtang",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_noodle_fried",
+                  "target": "pd_ansung",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_noodle_fried",
+                  "target": "pd_chapagetti",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_noodle_fried",
+                  "target": "pd_curry",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_noodle_fried",
+                  "target": "pd_jjawang",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_noodle_fried",
+                  "target": "pd_kimchi",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_noodle_fried",
+                  "target": "pd_neoguri",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_noodle_fried",
+                  "target": "pd_sesame",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_noodle_fried",
+                  "target": "pd_shin",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_noodle_fried",
+                  "target": "pd_shin_black",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_noodle_fried",
+                  "target": "pd_yukgaejang",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_seasoning_oil",
+                  "target": "pd_chapagetti",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_seasoning_oil",
+                  "target": "pd_gostreet",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_seasoning_oil",
+                  "target": "pd_potato",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_seasoning_oil",
+                  "target": "pd_shin",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_seasoning_oil",
+                  "target": "pd_shrimp",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_snack_dough",
+                  "target": "pd_banana",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_snack_dough",
+                  "target": "pd_choco",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_snack_dough",
+                  "target": "pd_ecrunch",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_snack_dough",
+                  "target": "pd_onion",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_snack_dough",
+                  "target": "pd_ricecake",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_snack_dough",
+                  "target": "pd_seaweed",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_snack_fried",
+                  "target": "pd_banana",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_snack_fried",
+                  "target": "pd_cheese",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_snack_fried",
+                  "target": "pd_ecrunch",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_snack_fried",
+                  "target": "pd_gostreet",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_snack_fried",
+                  "target": "pd_onion",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_snack_fried",
+                  "target": "pd_potato",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_snack_fried",
+                  "target": "pd_shrimp",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_soup_paste",
+                  "target": "pd_ansung",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_soup_paste",
+                  "target": "pd_gomtang_cup",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_soup_paste",
+                  "target": "pd_sarigomtang",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_soup_paste",
+                  "target": "pd_shin_black",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_soup_powder",
+                  "target": "pd_kimchi",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_soup_powder",
+                  "target": "pd_neoguri",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_soup_powder",
+                  "target": "pd_sesame",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 1.0
+            },
+            {
+                  "source": "im_soup_powder",
+                  "target": "pd_shin",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_soup_powder",
+                  "target": "pd_shin_black",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "im_soup_powder",
+                  "target": "pd_yukgaejang",
+                  "rel": "COMPOSES",
+                  "criticality": "",
+                  "substitutable": 0.0
+            },
+            {
+                  "source": "pd_ansung",
+                  "target": "pl_asan",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_ansung",
+                  "target": "pl_gumi",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_banana",
+                  "target": "pl_busan",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_banana",
+                  "target": "pl_gumi",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_chapagetti",
+                  "target": "pl_busan",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_cheese",
+                  "target": "pl_asan",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_cheese",
+                  "target": "pl_nokyang",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_choco",
+                  "target": "pl_asan",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_choco",
+                  "target": "pl_gumi",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_curry",
+                  "target": "pl_asan",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_ecrunch",
+                  "target": "pl_anyang",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_ecrunch",
+                  "target": "pl_asan",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_gomtang_cup",
+                  "target": "pl_busan",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_gomtang_cup",
+                  "target": "pl_gumi",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_gostreet",
+                  "target": "pl_anyang",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_gostreet",
+                  "target": "pl_asan",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_jjawang",
+                  "target": "pl_gumi",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_kimchi",
+                  "target": "pl_nokyang",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_neoguri",
+                  "target": "pl_anyang",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_neoguri",
+                  "target": "pl_nokyang",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_onion",
+                  "target": "pl_anyang",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_onion",
+                  "target": "pl_asan",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_potato",
+                  "target": "pl_asan",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_ricecake",
+                  "target": "pl_anyang",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_sarigomtang",
+                  "target": "pl_gumi",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_seaweed",
+                  "target": "pl_asan",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_seaweed",
+                  "target": "pl_busan",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_sesame",
+                  "target": "pl_anyang",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_sesame",
+                  "target": "pl_gumi",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_shin",
+                  "target": "pl_asan",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_shin_black",
+                  "target": "pl_anyang",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_shrimp",
+                  "target": "pl_anyang",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_shrimp",
+                  "target": "pl_nokyang",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pd_yukgaejang",
+                  "target": "pl_nokyang",
+                  "rel": "PRODUCED_AT",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pl_anyang",
+                  "target": "dc_export",
+                  "rel": "SHIPS_TO",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pl_anyang",
+                  "target": "dc_seoul",
+                  "rel": "SHIPS_TO",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pl_asan",
+                  "target": "dc_export",
+                  "rel": "SHIPS_TO",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pl_asan",
+                  "target": "dc_honam",
+                  "rel": "SHIPS_TO",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pl_busan",
+                  "target": "dc_export",
+                  "rel": "SHIPS_TO",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pl_busan",
+                  "target": "dc_honam",
+                  "rel": "SHIPS_TO",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pl_busan",
+                  "target": "dc_seoul",
+                  "rel": "SHIPS_TO",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pl_gumi",
+                  "target": "dc_export",
+                  "rel": "SHIPS_TO",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pl_gumi",
+                  "target": "dc_honam",
+                  "rel": "SHIPS_TO",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pl_nokyang",
+                  "target": "dc_honam",
+                  "rel": "SHIPS_TO",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "pl_nokyang",
+                  "target": "dc_seoul",
+                  "rel": "SHIPS_TO",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_central",
+                  "target": "ch_convenience",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_central",
+                  "target": "ch_foodservice",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_central",
+                  "target": "ch_hypermarket",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_central",
+                  "target": "ch_online",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_central",
+                  "target": "ch_supermarket",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_export",
+                  "target": "ch_export",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_export",
+                  "target": "ch_online",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_honam",
+                  "target": "ch_convenience",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_honam",
+                  "target": "ch_foodservice",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_honam",
+                  "target": "ch_hypermarket",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_honam",
+                  "target": "ch_online",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_honam",
+                  "target": "ch_supermarket",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_seoul",
+                  "target": "ch_convenience",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_seoul",
+                  "target": "ch_foodservice",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_seoul",
+                  "target": "ch_hypermarket",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_seoul",
+                  "target": "ch_online",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_seoul",
+                  "target": "ch_supermarket",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_yeongnam",
+                  "target": "ch_convenience",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_yeongnam",
+                  "target": "ch_foodservice",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_yeongnam",
+                  "target": "ch_hypermarket",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_yeongnam",
+                  "target": "ch_online",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            },
+            {
+                  "source": "dc_yeongnam",
+                  "target": "ch_supermarket",
+                  "rel": "DISTRIBUTES",
+                  "criticality": "",
+                  "substitutable": ""
+            }
+      ]
+};
+
+    function reachableEdges(startId, edges) {
+      if (startId === "all") return new Set(edges.map((edge) => `${edge.source}->${edge.target}`));
+      const outgoing = new Map();
+      edges.forEach((edge) => {
+        if (!outgoing.has(edge.source)) outgoing.set(edge.source, []);
+        outgoing.get(edge.source).push(edge);
+      });
+      const seenNodes = new Set([startId]);
+      const seenEdges = new Set();
+      const queue = [startId];
+      while (queue.length) {
+        const current = queue.shift();
+        (outgoing.get(current) || []).forEach((edge) => {
+          const key = `${edge.source}->${edge.target}`;
+          seenEdges.add(key);
+          if (!seenNodes.has(edge.target)) {
+            seenNodes.add(edge.target);
+            queue.push(edge.target);
+          }
+        });
+      }
+      return seenEdges;
+    }
+
+    function upstreamRaw(edgeKey, selectedRaw, edges) {
+      if (selectedRaw !== "all") return selectedRaw;
+      const [source] = edgeKey.split("->");
+      const rawIds = Object.keys(rawMeta);
+      if (rawIds.includes(source)) return source;
+      for (const rawId of rawIds) {
+        if (reachableEdges(rawId, edges).has(edgeKey)) return rawId;
+      }
+      return "rm_pack_film";
+    }
+
+    function lineWidth(rawId) {
+      const score = rawMeta[rawId]?.score || 50;
+      return 2 + (score / 100) * 7;
+    }
+
+    function updateRawCard(focusRaw) {
+      const card = document.getElementById("rawCard");
+      if (focusRaw === "all") {
+        const topRows = Object.values(rawMeta)
+          .sort((a, b) => b.score - a.score)
+          .slice(0, 10)
+          .map((meta) => `<div class="raw-stat"><span>${meta.name}</span><b>${meta.score}</b></div>`)
+          .join("");
+        card.innerHTML = `
+          <h3>전체 비교</h3>
+          <p>78개 노드와 178개 엣지를 모두 보여줍니다. 원재료별 위험도는 아래 순위로 비교합니다.</p>
+          ${topRows}
+        `;
+        return;
+      }
+      const meta = rawMeta[focusRaw];
+      card.innerHTML = `
+        <h3>${meta.name}</h3>
+        <span class="tag ${meta.single === "예" ? "danger" : ""}">단일소싱 ${meta.single}</span>
+        <span class="tag">원산지 ${meta.country}</span>
+        <div class="raw-stat"><span>리스크 점수</span><b>${meta.score}</b></div>
+        <div class="raw-stat"><span>영향 제품</span><b>${meta.products}개</b></div>
+        <div class="raw-stat"><span>영향 매출</span><b>${meta.revenue}%</b></div>
+        <div class="raw-stat"><span>공급처</span><b>${meta.supplier}</b></div>
+        <div class="raw-stat"><span>리드타임</span><b>${meta.leadTime}</b></div>
+        <p>${meta.reason}</p>
+      `;
+    }
+
+    function drawSupplyFlow(nodes, edges, focusRaw = "rm_palm_oil") {
+      const svg = document.getElementById("supplyFlowSvg");
+      const status = document.getElementById("flowStatus");
+      const width = svg.clientWidth || 860;
+      const height = 600;
+      const margin = { top: 58, right: 40, bottom: 38, left: 36 };
+      const nodeById = new Map(nodes.map((node) => [node.node_id, node]));
+      const activeEdges = reachableEdges(focusRaw, edges);
+      const activeNodes = new Set();
+      activeEdges.forEach((key) => {
+        const [source, target] = key.split("->");
+        activeNodes.add(source);
+        activeNodes.add(target);
+      });
+
+      updateRawCard(focusRaw);
+      svg.setAttribute("viewBox", `0 0 ${width} ${height}`);
+      svg.innerHTML = `
+        <defs>
+          <marker id="arrow" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto">
+            <path d="M0,0 L8,4 L0,8 Z" fill="#94a3b8"></path>
+          </marker>
+          <marker id="arrowActive" markerWidth="10" markerHeight="10" refX="9" refY="5" orient="auto">
+            <path d="M0,0 L10,5 L0,10 Z" fill="#c2410c"></path>
+          </marker>
+        </defs>
+      `;
+
+      const grouped = new Map(layerOrder.map((layer) => [layer, []]));
+      nodes.forEach((node) => grouped.get(node.layer)?.push(node));
+
+      const positions = new Map();
+      layerOrder.forEach((layer, layerIndex) => {
+        const list = grouped.get(layer).sort((a, b) => a.name.localeCompare(b.name, "ko"));
+        const x = margin.left + layerIndex * ((width - margin.left - margin.right) / (layerOrder.length - 1));
+        list.forEach((node, rowIndex) => {
+          const gap = (height - margin.top - margin.bottom) / Math.max(list.length - 1, 1);
+          positions.set(node.node_id, { x, y: margin.top + rowIndex * gap, node });
+        });
+      });
+
+      const labels = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      layerOrder.forEach((layer, index) => {
+        const x = margin.left + index * ((width - margin.left - margin.right) / (layerOrder.length - 1));
+        const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        text.setAttribute("x", x);
+        text.setAttribute("y", 28);
+        text.setAttribute("text-anchor", "middle");
+        text.setAttribute("class", "flow-label");
+        text.textContent = layerLabels[layer];
+        labels.appendChild(text);
+      });
+      svg.appendChild(labels);
+
+      const edgeLayer = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      const pulseLayer = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      edges.forEach((edge, index) => {
+        const source = positions.get(edge.source);
+        const target = positions.get(edge.target);
+        if (!source || !target) return;
+        const key = `${edge.source}->${edge.target}`;
+        const isActive = activeEdges.has(key);
+        const rawId = upstreamRaw(key, focusRaw, edges);
+        const midX = (source.x + target.x) / 2;
+        const curve = `M${source.x},${source.y} C${midX},${source.y} ${midX},${target.y} ${target.x},${target.y}`;
+        const path = document.createElementNS("http://www.w3.org/2000/svg", "path");
+        path.setAttribute("d", curve);
+        path.setAttribute("class", `edge-line${isActive ? " active" : ""}`);
+        path.setAttribute("stroke-width", isActive ? lineWidth(rawId).toFixed(1) : "1.2");
+        path.setAttribute("marker-end", isActive ? "url(#arrowActive)" : "url(#arrow)");
+        edgeLayer.appendChild(path);
+
+        if (isActive) {
+          const pulse = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+          pulse.setAttribute("r", Math.max(2.8, lineWidth(rawId) / 2.2).toFixed(1));
+          pulse.setAttribute("class", "pulse");
+          pulse.innerHTML = `
+            <animateMotion dur="${focusRaw === "all" ? 7 : 3.6}s" begin="${(index % 18) * 0.16}s" repeatCount="indefinite" path="${curve}"></animateMotion>
+            <animate attributeName="opacity" values="0;0.9;0.9;0" dur="${focusRaw === "all" ? 7 : 3.6}s" begin="${(index % 18) * 0.16}s" repeatCount="indefinite"></animate>
+          `;
+          pulseLayer.appendChild(pulse);
+        }
+      });
+      svg.appendChild(edgeLayer);
+      svg.appendChild(pulseLayer);
+
+      const nodeLayer = document.createElementNS("http://www.w3.org/2000/svg", "g");
+      positions.forEach(({ x, y, node }) => {
+        const focused = focusRaw === "all" || activeNodes.has(node.node_id);
+        const dot = document.createElementNS("http://www.w3.org/2000/svg", "circle");
+        dot.setAttribute("cx", x);
+        dot.setAttribute("cy", y);
+        dot.setAttribute("r", focused ? 6 : 4);
+        dot.setAttribute("class", "node-dot");
+        dot.setAttribute("fill", layerColors[node.layer] || "#64748b");
+        dot.setAttribute("opacity", focused ? "1" : ".22");
+        dot.innerHTML = `<title>${node.name} (${node.layer})</title>`;
+        nodeLayer.appendChild(dot);
+
+        const text = document.createElementNS("http://www.w3.org/2000/svg", "text");
+        text.setAttribute("x", x + 8);
+        text.setAttribute("y", y + 3);
+        text.setAttribute("class", "node-text");
+        text.setAttribute("opacity", focused ? ".95" : ".24");
+        text.textContent = node.name;
+        nodeLayer.appendChild(text);
+      });
+      svg.appendChild(nodeLayer);
+
+      const selectedName = focusRaw === "all" ? "전체 비교" : nodeById.get(focusRaw)?.name || focusRaw;
+      status.textContent = `${selectedName}: ${activeNodes.size}개 노드, ${activeEdges.size}개 엣지 흐름을 강조했습니다. 선 굵기는 리스크 점수를 반영합니다.`;
+    }
+
+    function initSupplyFlow() {
+      const nodes = embeddedFlow.nodes;
+      const edges = embeddedFlow.edges;
+      const toolbar = document.querySelector(".flow-toolbar");
+      const rawButtons = Object.entries(rawMeta)
+        .sort((a, b) => b[1].score - a[1].score)
+        .map(([id, meta], index) => {
+          const active = id === "rm_palm_oil" ? " active" : "";
+          return `<button type="button" class="${active}" data-focus-raw="${id}">${index + 1}. ${meta.name} <span>${meta.score}</span></button>`;
+        })
+        .join("");
+      toolbar.innerHTML = `<button type="button" data-focus-raw="all">전체 네트워크</button>${rawButtons}`;
+      let current = "rm_palm_oil";
+      drawSupplyFlow(nodes, edges, current);
+
+      document.querySelectorAll("[data-focus-raw]").forEach((button) => {
+        button.addEventListener("click", () => {
+          current = button.dataset.focusRaw;
+          document.querySelectorAll("[data-focus-raw]").forEach((item) => item.classList.remove("active"));
+          button.classList.add("active");
+          drawSupplyFlow(nodes, edges, current);
+        });
+      });
+      window.addEventListener("resize", () => drawSupplyFlow(nodes, edges, current));
+    }
+
+    initSupplyFlow();
+  </script>
+</body>
+</html>
